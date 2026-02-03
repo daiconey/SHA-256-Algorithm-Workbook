@@ -1,0 +1,330 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>SHA-256 学習シミュレーター</title>
+    <script src="https://cdn.tailwindcss.com"></script>
+    <style>
+        @import url('https://fonts.googleapis.com/css2?family=IBM+Plex+Sans+JP:wght@400;700&family=JetBrains+Mono:wght@400;700&display=swap');
+        body {
+            font-family: 'IBM+Plex+Sans+JP', sans-serif;
+            background-color: #0f172a;
+            color: #e2e8f0;
+        }
+        .mono { font-family: 'JetBrains+Mono', monospace; }
+        .register-card {
+            background: #1e293b;
+            border: 1px solid #334155;
+            transition: all 0.3s ease;
+        }
+        .changed {
+            background-color: #0ea5e922;
+            animation: pulse 0.6s ease;
+        }
+        @keyframes pulse {
+            0% { background-color: #0ea5e966; }
+            100% { background-color: transparent; }
+        }
+        .step-box {
+            border-left: 4px solid #38bdf8;
+            background: #1e293b;
+        }
+        .bit-font { font-size: 9px; letter-spacing: 0.5px; }
+        .op-label { width: 85px; display: inline-block; color: #94a3b8; font-size: 9px; }
+    </style>
+</head>
+<body class="p-4 md:p-8 text-sm">
+    <div class="max-w-6xl mx-auto">
+        <header class="mb-8 text-center">
+            <h1 class="text-3xl font-bold text-sky-400 mb-2">SHA-256 アルゴリズム学習帳</h1>
+            <p class="text-slate-400">「スイッチ（選択）」と「多数決」の同時演算を可視化しました。</p>
+        </header>
+
+        <div class="grid grid-cols-1 lg:grid-cols-12 gap-6">
+            
+            <!-- 左カラム：操作と解説 -->
+            <div class="lg:col-span-5 space-y-6">
+                <!-- 入力 -->
+                <section class="bg-slate-800 p-6 rounded-xl shadow-lg border border-slate-700">
+                    <h2 class="text-lg font-bold mb-3 flex items-center">
+                        <span class="bg-sky-500 text-white w-6 h-6 rounded-full inline-flex items-center justify-center text-xs mr-2">1</span>
+                        好きな文字を入力
+                    </h2>
+                    <input id="inputText" type="text" class="w-full bg-slate-900 border border-slate-700 rounded p-3 text-sm focus:ring-2 focus:ring-sky-500 outline-none" value="Hello">
+                    <button id="startBtn" class="mt-3 w-full bg-sky-600 hover:bg-sky-500 text-white px-4 py-3 rounded-lg font-bold transition">
+                        計算を始める
+                    </button>
+                </section>
+
+                <!-- 解説パネル -->
+                <section id="explanationPanel" class="step-box p-6 rounded-xl shadow-lg border border-slate-700 min-h-[200px]">
+                    <h2 class="text-lg font-bold mb-4 text-sky-400 flex items-center">
+                        <svg class="w-5 h-5 mr-2" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M13 16h-1v-4h-1m1-4h.01M21 12a9 9 0 11-18 0 9 9 0 0118 0z"></path></svg>
+                        テクニック解説
+                    </h2>
+                    <div id="stepExplanation" class="leading-relaxed space-y-4">
+                        <p>ボタンを押すと、SHA-256で使われる数学的テクニックがここに表示されます。</p>
+                    </div>
+                    
+                    <div id="controls" class="mt-8 flex gap-2 hidden">
+                        <button id="prevBtn" class="bg-slate-700 hover:bg-slate-600 px-4 py-2 rounded disabled:opacity-30" disabled>戻る</button>
+                        <button id="nextBtn" class="bg-sky-600 hover:bg-sky-500 flex-1 px-4 py-2 rounded font-bold">次へ進む</button>
+                        <button id="autoBtn" class="bg-emerald-600 hover:bg-emerald-500 px-4 py-2 rounded w-24">自動</button>
+                    </div>
+                </section>
+
+                <!-- 演算の可視化詳細 (並列表示) -->
+                <section id="logicDetailPanel" class="bg-slate-900 p-5 rounded-xl border border-slate-700 hidden space-y-6">
+                    <!-- Choose Logic -->
+                    <div>
+                        <h2 class="text-[10px] font-bold text-amber-400 uppercase tracking-widest mb-2">① スイッチ演算 (Choose)</h2>
+                        <div id="chOperations" class="mono bit-font leading-tight space-y-1 bg-black/20 p-2 rounded">
+                            <!-- Ch view injected here -->
+                        </div>
+                    </div>
+                    <!-- Majority Logic -->
+                    <div>
+                        <h2 class="text-[10px] font-bold text-emerald-400 uppercase tracking-widest mb-2">② 多数決演算 (Majority)</h2>
+                        <div id="majOperations" class="mono bit-font leading-tight space-y-1 bg-black/20 p-2 rounded">
+                            <!-- Maj view injected here -->
+                        </div>
+                    </div>
+                </section>
+            </div>
+
+            <!-- 右カラム：内部の動き -->
+            <div class="lg:col-span-7 space-y-6">
+                <!-- レジスタ -->
+                <section class="bg-slate-800 p-6 rounded-xl shadow-lg border border-slate-700">
+                    <h2 class="text-xs font-bold mb-4 text-slate-400 uppercase tracking-widest">現在のバケツ (A-H)</h2>
+                    <div class="grid grid-cols-2 sm:grid-cols-4 gap-3" id="registersGrid"></div>
+                </section>
+
+                <!-- メッセージ拡張 -->
+                <section class="bg-slate-800 p-6 rounded-xl shadow-lg border border-slate-700">
+                    <h2 class="text-xs font-bold mb-4 text-slate-400 uppercase tracking-widest">メッセージ拡張 (W[t])</h2>
+                    <div id="messageSchedule" class="grid grid-cols-8 sm:grid-cols-16 gap-1 font-mono text-[9px]"></div>
+                </section>
+
+                <!-- 足し算の解説 -->
+                <div id="additionLogic" class="bg-slate-900 p-5 rounded-xl border border-slate-700 hidden">
+                    <h3 class="text-xs font-bold text-emerald-400 mb-3 uppercase">時計の足し算 (Modulo 2^32 Addition)</h3>
+                    <div id="mathLogic" class="mono text-[10px] text-slate-400 space-y-1"></div>
+                    <div id="mathLogicSummary" class="mt-2 text-[9px] text-sky-300"></div>
+                </div>
+
+                <!-- 結果 -->
+                <div id="finalHashContainer" class="hidden bg-emerald-900/40 border border-emerald-500 p-6 rounded-xl">
+                    <h3 class="text-emerald-400 font-bold mb-2">✨ 完成した指紋:</h3>
+                    <p id="finalHashValue" class="break-all mono text-xs bg-black/30 p-3 rounded border border-emerald-900/50"></p>
+                </div>
+            </div>
+        </div>
+    </div>
+
+    <script>
+    (function() {
+        const K = [
+            0x428a2f98, 0x71374491, 0xb5c0fbcf, 0xe9b5dba5, 0x3956c25b, 0x59f111f1, 0x923f82a4, 0xab1c5ed5,
+            0xd807aa98, 0x12835b01, 0x243185be, 0x550c7dc3, 0x72be5d74, 0x80deb1fe, 0x9bdc06a7, 0xc19bf174,
+            0xe49b69c1, 0xefbe4786, 0x0fc19dc6, 0x240ca1cc, 0x2de92c6f, 0x4a7484aa, 0x5cb0a9dc, 0x76f988da,
+            0x983e5152, 0xa831c66d, 0xb00327c8, 0xbf597fc7, 0xc6e00bf3, 0xd5a79147, 0x06ca6351, 0x14292967,
+            0x27b70a85, 0x2e1b2138, 0x4d2c6dfc, 0x53380d13, 0x650a7354, 0x766a0abb, 0x81c2c92e, 0x92722c85,
+            0xa2bfe8a1, 0xa81a664b, 0xc24b8b70, 0xc76c51a3, 0xd192e819, 0xd6990624, 0xf40e3585, 0x106aa070,
+            0x19a4c116, 0x1e376c08, 0x2748774c, 0x34b0bcb5, 0x391c0cb3, 0x4ed8aa4a, 0x5b9cca4f, 0x682e6ff3,
+            0x748f82ee, 0x78a5636f, 0x84c87814, 0x8cc70208, 0x90befffa, 0xa4506ceb, 0xbef9a3f7, 0xc67178f2
+        ];
+
+        const H_INIT = [
+            0x6a09e667, 0xbb67ae85, 0x3c6ef372, 0xa54ff53a, 0x510e527f, 0x9b05688c, 0x1f83d9ab, 0x5be0cd19
+        ];
+
+        let currentRound = 0;
+        let history = [];
+        let W = new Array(64);
+        let registers = [...H_INIT];
+        let autoInterval = null;
+
+        const stepExpl = document.getElementById('stepExplanation');
+        const controls = document.getElementById('controls');
+        const startBtn = document.getElementById('startBtn');
+        const nextBtn = document.getElementById('nextBtn');
+        const prevBtn = document.getElementById('prevBtn');
+        const autoBtn = document.getElementById('autoBtn');
+        const registersGrid = document.getElementById('registersGrid');
+        const messageSchedule = document.getElementById('messageSchedule');
+        const mathLogic = document.getElementById('mathLogic');
+        const logicDetailPanel = document.getElementById('logicDetailPanel');
+        const chOperations = document.getElementById('chOperations');
+        const majOperations = document.getElementById('majOperations');
+        const additionLogic = document.getElementById('additionLogic');
+        const mathLogicSummary = document.getElementById('mathLogicSummary');
+        const finalHashContainer = document.getElementById('finalHashContainer');
+        const finalHashValue = document.getElementById('finalHashValue');
+
+        const rightRotate = (v, n) => (v >>> n) | (v << (32 - n));
+        const hex = (v) => (v >>> 0).toString(16).padStart(8, '0');
+        const bin32 = (v) => (v >>> 0).toString(2).padStart(32, '0');
+
+        function formatBitRow(label, value, colorClass = '') {
+            const b = bin32(value);
+            return `<div class="${colorClass} py-0.5"><span class="op-label">${label}</span><span>${b.match(/.{1,8}/g).join(' ')}</span></div>`;
+        }
+
+        function updateLogicVisualizer() {
+            if (!history.length || currentRound === 0) return;
+            const [a, b, c, d, e, f, g, h] = history[history.length - 1];
+            
+            // Update Choose Logic
+            const chValue = (e & f) ^ ((~e) & g);
+            chOperations.innerHTML = `
+                ${formatBitRow('Switch (E)', e, 'text-sky-300')}
+                ${formatBitRow('Input (F)', f)}
+                ${formatBitRow('Input (G)', g)}
+                <div class="border-b border-slate-700 my-1"></div>
+                ${formatBitRow('Result (Ch)', chValue, 'text-amber-400 font-bold')}
+            `;
+
+            // Update Majority Logic
+            const majValue = (a & b) ^ (a & c) ^ (b & c);
+            majOperations.innerHTML = `
+                ${formatBitRow('Input (A)', a, 'text-sky-300')}
+                ${formatBitRow('Input (B)', b)}
+                ${formatBitRow('Input (C)', c)}
+                <div class="border-b border-slate-700 my-1"></div>
+                ${formatBitRow('Result (Maj)', majValue, 'text-emerald-400 font-bold')}
+            `;
+        }
+
+        function updateExplanation(round) {
+            if (round === 0) {
+                stepExpl.innerHTML = `<p><b>ステップ 0: 準備</b><br>バケツに初期値が入り、文字がビットに変換されました。「次へ進む」で最初のラウンドが始まります。</p>`;
+                return;
+            }
+            stepExpl.innerHTML = `
+                <p><b>Round ${round}: 並行演算中</b></p>
+                <p>左下のパネルに注目してください。SHA-256では、新しいAとEを作るために「スイッチ演算」と「多数決演算」が同時に行われています。</p>
+            `;
+        }
+
+        function initSimulation() {
+            const textInput = document.getElementById('inputText');
+            if (!textInput) return;
+            const text = textInput.value;
+            currentRound = 0; history = [];
+            
+            if (finalHashContainer) finalHashContainer.classList.add('hidden');
+            if (logicDetailPanel) logicDetailPanel.classList.remove('hidden');
+            if (additionLogic) additionLogic.classList.remove('hidden');
+            if (controls) controls.classList.remove('hidden');
+            
+            const bytes = new TextEncoder().encode(text);
+            const bitLen = bytes.length * 8;
+            const buffer = new Uint8Array(64);
+            buffer.set(bytes);
+            buffer[bytes.length] = 0x80;
+            const view = new DataView(buffer.buffer);
+            view.setUint32(60, bitLen);
+
+            W = new Array(64).fill(0);
+            for (let i = 0; i < 16; i++) W[i] = view.getUint32(i * 4);
+            for (let i = 16; i < 64; i++) {
+                const s0 = rightRotate(W[i - 15], 7) ^ rightRotate(W[i - 15], 18) ^ (W[i - 15] >>> 3);
+                const s1 = rightRotate(W[i - 2], 17) ^ rightRotate(W[i - 2], 19) ^ (W[i - 2] >>> 10);
+                W[i] = (W[i - 16] + s0 + W[i - 7] + s1) | 0;
+            }
+
+            registers = [...H_INIT];
+            updateUI();
+            renderMessageSchedule();
+            updateExplanation(0);
+        }
+
+        function step() {
+            if (currentRound >= 64) return;
+            history.push([...registers]);
+            const [a, b, c, d, e, f, g, h] = registers;
+            
+            const S1 = rightRotate(e, 6) ^ rightRotate(e, 11) ^ rightRotate(e, 25);
+            const ch = (e & f) ^ ((~e) & g);
+            const temp1 = (h + S1 + ch + K[currentRound] + W[currentRound]) | 0;
+            const S0 = rightRotate(a, 2) ^ rightRotate(a, 13) ^ rightRotate(a, 22);
+            const maj = (a & b) ^ (a & c) ^ (b & c);
+            const temp2 = (S0 + maj) | 0;
+
+            registers = [(temp1 + temp2) | 0, a, b, c, (d + temp1) | 0, e, f, g];
+            currentRound++;
+
+            updateUI();
+            updateExplanation(currentRound);
+            updateLogicVisualizer();
+            if (currentRound === 64) finishHash();
+        }
+
+        function updateUI() {
+            registersGrid.innerHTML = '';
+            ['A','B','C','D','E','F','G','H'].forEach((label, i) => {
+                const val = registers[i];
+                const prev = history.length > 0 ? history[history.length-1][i] : H_INIT[i];
+                const card = document.createElement('div');
+                card.className = `register-card p-2 rounded text-center ${val !== prev ? 'changed' : ''}`;
+                card.innerHTML = `<div class="text-[9px] text-slate-500">${label}</div><div class="text-sm mono text-sky-400">${hex(val)}</div>`;
+                registersGrid.appendChild(card);
+            });
+
+            if (currentRound > 0) {
+                const t = currentRound - 1;
+                const prevRegs = history[history.length - 1];
+                mathLogic.innerHTML = `
+                    <div class="flex justify-between"><span>バケツ H</span> <span>${hex(prevRegs[7])}</span></div>
+                    <div class="flex justify-between"><span>+ 定数 K[${t}]</span> <span>${hex(K[t])}</span></div>
+                    <div class="flex justify-between"><span>+ スケジュール W[${t}]</span> <span>${hex(W[t])}</span></div>
+                `;
+                mathLogicSummary.innerHTML = `スイッチ演算と多数決演算の結果が、新しいバケツAとEに合流しました。`;
+            }
+            document.querySelectorAll('.w-item').forEach((el, idx) => el.classList.toggle('bg-sky-500', idx === currentRound));
+        }
+
+        function renderMessageSchedule() {
+            messageSchedule.innerHTML = '';
+            W.forEach((val, i) => {
+                const div = document.createElement('div');
+                div.className = 'w-item p-1 border border-slate-800 text-center rounded text-slate-600';
+                div.innerText = hex(val).substring(0, 2);
+                messageSchedule.appendChild(div);
+            });
+        }
+
+        function finishHash() {
+            const finalH = registers.map((val, i) => (val + H_INIT[i]) | 0);
+            if (finalHashValue) finalHashValue.innerText = finalH.map(hex).join('');
+            if (finalHashContainer) finalHashContainer.classList.remove('hidden');
+            stopAuto();
+        }
+
+        function stopAuto() {
+            clearInterval(autoInterval); autoInterval = null;
+            autoBtn.innerText = "自動"; autoBtn.classList.replace('bg-red-600', 'bg-emerald-600');
+        }
+
+        startBtn.addEventListener('click', initSimulation);
+        nextBtn.addEventListener('click', step);
+        prevBtn.addEventListener('click', () => {
+            if (currentRound > 0) {
+                registers = history.pop(); currentRound--;
+                updateUI(); updateExplanation(currentRound); updateLogicVisualizer();
+                if (finalHashContainer) finalHashContainer.classList.add('hidden');
+            }
+        });
+        autoBtn.addEventListener('click', () => {
+            if (autoInterval) stopAuto();
+            else {
+                autoBtn.innerText = "停止"; autoBtn.classList.replace('bg-emerald-600', 'bg-red-600');
+                autoInterval = setInterval(() => currentRound < 64 ? step() : stopAuto(), 100);
+            }
+        });
+    })();
+    </script>
+</body>
+</html>
